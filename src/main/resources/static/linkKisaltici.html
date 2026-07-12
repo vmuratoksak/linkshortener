@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <title>🔗 Link Kısaltıcı</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: 'Segoe UI', sans-serif;
+      background: linear-gradient(to right, #74ebd5, #ACB6E5);
+      margin: 0;
+      padding: 40px 20px;
+      text-align: center;
+    }
+
+    h1 {
+      color: #333;
+      margin-bottom: 30px;
+    }
+
+    #shortenForm {
+      max-width: 600px;
+      margin: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 15px;
+    }
+
+    input[type="text"] {
+      padding: 12px;
+      font-size: 16px;
+      border: none;
+      border-radius: 8px;
+      box-shadow: 0 0 5px rgba(0,0,0,0.2);
+    }
+
+    button {
+      padding: 12px;
+      font-size: 16px;
+      background-color: #007bff;
+      color: white;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: background-color 0.3s ease;
+    }
+
+    button:hover {
+      background-color: #0056b3;
+    }
+
+    #result, #list {
+      margin-top: 30px;
+    }
+
+    #result a {
+      color: #007bff;
+      font-weight: bold;
+      text-decoration: none;
+    }
+
+    #copyBtn {
+      margin-top: 10px;
+      padding: 8px 16px;
+      background-color: #28a745;
+      color: white;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+
+    #copyBtn:hover {
+      background-color: #1e7e34;
+    }
+
+    #message {
+      margin-top: 10px;
+      font-weight: bold;
+      color: #d8000c;
+    }
+
+    table {
+      width: 90%;
+      max-width: 1000px;
+      margin: 30px auto;
+      border-collapse: collapse;
+      background-color: white;
+      border-radius: 10px;
+      overflow: hidden;
+      box-shadow: 0 0 10px rgba(0,0,0,0.15);
+    }
+
+    th, td {
+      padding: 12px;
+      border-bottom: 1px solid #ddd;
+      text-align: center;
+      font-size: 15px;
+    }
+
+    th {
+      background-color: #007bff;
+      color: white;
+    }
+
+    tr:hover {
+      background-color: #f1f1f1;
+    }
+
+    .expired {
+      background-color: #ffe0e0 !important;
+    }
+
+    .expired-text {
+      color: red;
+      font-weight: bold;
+    }
+
+    @media (max-width: 600px) {
+      input[type="text"] {
+        width: 100%;
+      }
+
+      table, thead, tbody, th, td, tr {
+        font-size: 13px;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <h1>🔗 URL Kısaltma Aracı</h1>
+
+  <form id="shortenForm">
+    <input type="text" id="originalUrl" placeholder="Uzun bağlantıyı buraya yapıştır..." required />
+    <button type="submit">Kısalt</button>
+  </form>
+
+  <div id="result" style="display: none;">
+    ✅ Kısaltılmış Bağlantı: <a href="#" id="shortLink" target="_blank"></a><br>
+    <button id="copyBtn">📋 Kopyala</button>
+    <div id="message"></div>
+  </div>
+
+  <div id="list">
+    <h2>📋 Kısaltılmış Linkler</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Orijinal Link</th>
+          <th>Kısa Link</th>
+          <th>Tıklanma</th>
+        </tr>
+      </thead>
+      <tbody id="linkTableBody"></tbody>
+    </table>
+  </div>
+
+  <script>
+    const form = document.getElementById("shortenForm");
+    const resultDiv = document.getElementById("result");
+    const shortLink = document.getElementById("shortLink");
+    const copyBtn = document.getElementById("copyBtn");
+    const message = document.getElementById("message");
+    const tableBody = document.getElementById("linkTableBody");
+
+    form.addEventListener("submit", function (e) {
+      e.preventDefault();
+      const url = document.getElementById("originalUrl").value.trim();
+
+      if (url === "") {
+        alert("Lütfen bir URL girin.");
+        return;
+      }
+
+      fetch("/api/shorten", {
+        method: "POST",
+        headers: { "Content-Type": "text/plain" },
+        body: url
+      })
+      .then(res => res.text())
+      .then(data => {
+        shortLink.href = data;
+        shortLink.textContent = data;
+        resultDiv.style.display = "block";
+        message.textContent = "";
+        document.getElementById("originalUrl").value = "";
+        loadLinks(); // listeyi yenile
+      })
+      .catch(() => {
+        alert("Hata oluştu. Lütfen tekrar deneyin.");
+      });
+    });
+
+    copyBtn.addEventListener("click", function () {
+      const textToCopy = shortLink.href;
+      navigator.clipboard.writeText(textToCopy)
+        .then(() => {
+          message.textContent = "Kopyalandı!";
+          message.style.color = "#28a745";
+        })
+        .catch(() => {
+          message.textContent = "Kopyalama başarısız!";
+          message.style.color = "#d8000c";
+        });
+    });
+
+    function loadLinks() {
+      fetch("/api/all")
+        .then(res => res.json())
+        .then(data => {
+          tableBody.innerHTML = "";
+          const now = new Date();
+
+          data.forEach(link => {
+            const expire = new Date(link.expireAt);
+            const isExpired = expire < now;
+
+            const row = document.createElement("tr");
+            if (isExpired) {
+              row.classList.add("expired");
+            }
+
+            const originalCell = document.createElement("td");
+            originalCell.textContent = link.originalUrl;
+
+            const shortCell = document.createElement("td");
+            if (isExpired) {
+              shortCell.innerHTML = `<span class="expired-text">❌ Süresi doldu</span>`;
+            } else {
+              shortCell.innerHTML = `<a href="/r/${link.shortCode}" target="_blank">/r/${link.shortCode}</a>`;
+            }
+
+            const clickCell = document.createElement("td");
+            clickCell.textContent = link.clickCount;
+
+            row.appendChild(originalCell);
+            row.appendChild(shortCell);
+            row.appendChild(clickCell);
+            tableBody.appendChild(row);
+          });
+        });
+    }
+
+    loadLinks(); // Sayfa yüklenince listele
+  </script>
+
+</body>
+</html>
